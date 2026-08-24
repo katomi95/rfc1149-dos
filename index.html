@@ -1,0 +1,1430 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RFC 1149 DoS — AVIAN CARRIER OPERATIONS CENTER</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{width:100%;height:100%;background:#05080b;overflow:hidden;
+  font-family:"Consolas","Courier New",ui-monospace,SFMono-Regular,Menlo,"Hiragino Kaku Gothic ProN","Yu Gothic",monospace;
+  color:#8fd8c4;-webkit-user-select:none;user-select:none;}
+#stage{position:fixed;inset:0;overflow:hidden;}
+#wrap{position:absolute;left:50%;top:50%;width:1280px;height:720px;
+  transform:translate(-50%,-50%) scale(var(--s,1));transform-origin:50% 50%;
+  background:#070b10;overflow:hidden;box-shadow:0 0 70px rgba(0,255,190,.07),0 0 0 1px rgba(120,220,200,.14);}
+canvas{position:absolute;inset:0;display:block;}
+
+/* ---------- HUD ---------- */
+#hud{position:absolute;inset:0;z-index:20;pointer-events:none;font-size:12px;letter-spacing:.08em;}
+.panel{position:absolute;background:rgba(6,16,20,.82);border:1px solid rgba(90,220,190,.30);
+  padding:8px 10px;color:#79d9bd;box-shadow:inset 0 0 20px rgba(0,255,190,.05);}
+.panel .ph{font-size:10px;letter-spacing:.26em;color:#3f8d7c;border-bottom:1px solid rgba(90,220,190,.20);
+  padding-bottom:4px;margin-bottom:6px;}
+.panel pre{font:inherit;font-size:12px;line-height:1.55;white-space:pre;color:#a9f0d8;}
+
+#p-stage{top:12px;left:12px;min-width:210px;}
+#p-stage .ttl{font-size:15px;letter-spacing:.24em;color:#c8fbe8;}
+#p-stage .sub{font-size:11px;letter-spacing:.2em;color:#4fb59b;margin-top:2px;}
+.bar{height:4px;background:rgba(90,220,190,.14);margin-top:7px;position:relative;overflow:hidden;}
+.bar i{position:absolute;inset:0 100% 0 0;background:#2fe0a8;box-shadow:0 0 8px #2fe0a8;transition:right .2s linear;}
+
+#p-net{top:12px;right:12px;min-width:262px;}
+#p-net .st{margin-top:6px;padding-top:5px;border-top:1px solid rgba(90,220,190,.20);
+  font-size:12px;letter-spacing:.2em;color:#a9f0d8;}
+.st.warn{color:#ffc36a;}
+.st.bad{color:#ff6a72;animation:blink .5s steps(2) infinite;}
+@keyframes blink{50%{opacity:.35}}
+#p-srv{top:12px;right:12px;min-width:262px;border-color:rgba(90,220,190,.5);}
+#p-srv pre{color:#7dffcb;}
+.hidden{display:none!important;}
+
+#p-log{left:12px;bottom:12px;width:430px;height:168px;overflow:hidden;}
+#logBody{height:128px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;
+  font-size:11px;line-height:1.45;color:#5fae98;}
+#logBody div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#logBody .ok{color:#6fe0b4;}
+#logBody .w{color:#ffc36a;}
+#logBody .e{color:#ff6a72;}
+#logBody .n{color:#8fb4ff;}
+
+#p-mit{position:absolute;right:12px;bottom:12px;width:250px;pointer-events:none;}
+#p-mit .ph{font-size:10px;letter-spacing:.26em;color:#3f8d7c;text-align:right;margin-bottom:6px;}
+.mit{pointer-events:auto;display:block;width:100%;margin-top:6px;padding:7px 9px;text-align:left;
+  background:rgba(6,16,20,.86);border:1px solid rgba(90,220,190,.34);color:#8ce8c8;
+  font:inherit;font-size:11px;letter-spacing:.16em;cursor:pointer;transition:.12s;}
+.mit:hover{background:rgba(20,60,54,.9);border-color:#4fe0b4;color:#d7fff0;}
+.mit small{display:block;font-size:9px;letter-spacing:.1em;color:#3f8d7c;margin-top:2px;}
+.mit.used{opacity:.4;cursor:default;border-color:rgba(255,106,114,.35);color:#a06a70;}
+.mit.used:hover{background:rgba(6,16,20,.86);}
+.mit.newb{animation:newb 1.1s ease-out 3;}
+@keyframes newb{0%,100%{box-shadow:0 0 0 rgba(80,240,180,0)}50%{box-shadow:0 0 16px rgba(80,240,180,.7)}}
+
+#toast{position:absolute;left:50%;top:104px;transform:translateX(-50%);text-align:center;
+  font-size:12px;letter-spacing:.2em;line-height:1.6;color:#9fe8ff;text-shadow:0 0 10px rgba(80,200,255,.5);}
+#toast div{opacity:0;animation:tfade 2.4s ease-out forwards;}
+@keyframes tfade{0%{opacity:0;transform:translateY(6px)}12%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0}}
+
+#banner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;width:100%;}
+#banner div{font-size:34px;letter-spacing:.3em;color:#ff6a72;text-shadow:0 0 24px rgba(255,40,60,.6);
+  opacity:0;animation:bfade 2.6s ease-out forwards;}
+#banner div small{display:block;font-size:13px;letter-spacing:.28em;color:#ffc36a;margin-top:10px;}
+@keyframes bfade{0%{opacity:0;letter-spacing:.6em}14%{opacity:1;letter-spacing:.3em}72%{opacity:1}100%{opacity:0}}
+
+#nodes div{position:absolute;font-size:11px;letter-spacing:.2em;color:#ff8f79;
+  border:1px solid rgba(255,120,90,.45);background:rgba(30,6,6,.7);padding:4px 8px;
+  opacity:0;animation:nfade .6s ease-out forwards;}
+@keyframes nfade{to{opacity:1}}
+
+#hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);font-size:11px;
+  letter-spacing:.24em;color:#3f8d7c;opacity:.9;}
+
+#bigend{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;text-align:center;}
+#bigend.scrim{background:radial-gradient(ellipse at 50% 50%,rgba(3,6,9,.80) 0%,rgba(3,6,9,.55) 100%);}
+#bigend .huge{font-size:76px;letter-spacing:.18em;color:#ff4d5c;text-shadow:0 0 40px rgba(255,0,40,.65);}
+#bigend .cause{font-size:15px;letter-spacing:.3em;color:#ffc36a;margin-top:18px;line-height:2;}
+#bigend .rep{font-size:13px;letter-spacing:.2em;color:#a9f0d8;line-height:2;
+  border:1px solid rgba(90,220,190,.4);background:rgba(6,16,20,.9);padding:16px 26px;text-align:left;}
+#bigend .rep b{color:#3f8d7c;font-weight:normal;letter-spacing:.28em;font-size:11px;}
+
+/* ---------- TITLE / END ---------- */
+#title{position:absolute;inset:0;z-index:60;background:radial-gradient(ellipse at 50% 40%,#0d1a1f 0%,#04070a 75%);
+  display:flex;align-items:center;justify-content:center;}
+.tbox{text-align:center;}
+.corp{font-size:11px;letter-spacing:.42em;color:#3f8d7c;}
+#title h1{font-size:64px;letter-spacing:.16em;color:#bffbe5;margin:14px 0 6px;font-weight:normal;
+  text-shadow:0 0 30px rgba(0,255,190,.3);}
+.lead{font-size:12px;line-height:2;letter-spacing:.14em;color:#5fae98;margin-bottom:26px;}
+.keys{display:inline-block;text-align:left;font-size:12px;line-height:2.1;letter-spacing:.14em;
+  color:#79d9bd;border:1px solid rgba(90,220,190,.26);padding:12px 22px;background:rgba(6,16,20,.6);}
+.keys b{color:#c8fbe8;font-weight:normal;}
+.keys span{color:#3f8d7c;font-size:11px;}
+#startBtn,#againBtn{display:block;margin:28px auto 0;padding:12px 40px;font:inherit;font-size:14px;
+  letter-spacing:.3em;background:rgba(10,40,34,.8);border:1px solid #3fe0ac;color:#bffbe5;cursor:pointer;
+  transition:.15s;}
+#startBtn:hover,#againBtn:hover{background:#0f5a48;box-shadow:0 0 22px rgba(60,240,180,.45);}
+.foot{margin-top:22px;font-size:10px;letter-spacing:.2em;color:#2f6b5e;}
+
+#fade{position:absolute;inset:0;z-index:70;background:#000;opacity:0;pointer-events:none;transition:opacity 2s;}
+#endcard{position:absolute;inset:0;z-index:80;display:none;flex-direction:column;align-items:center;
+  justify-content:center;background:#000;text-align:center;}
+#endcard.on{display:flex;}
+.ec1{font-size:46px;letter-spacing:.22em;color:#8fd8c4;}
+.ec2{font-size:11px;letter-spacing:.3em;color:#3f8d7c;margin-top:14px;}
+
+#mute{position:absolute;right:14px;top:12px;z-index:65;font-size:14px;color:#3f8d7c;cursor:pointer;
+  border:1px solid rgba(90,220,190,.28);width:24px;height:24px;line-height:22px;text-align:center;
+  background:rgba(6,16,20,.8);}
+#mute.off{color:#ff6a72;border-color:rgba(255,106,114,.4);}
+#mute.hide{display:none;}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="wrap">
+    <canvas id="cv" width="1280" height="720"></canvas>
+
+    <!-- ===== HUD ===== -->
+    <div id="hud">
+
+      <div class="panel" id="p-stage">
+        <div class="ttl" id="stageNo">STAGE 1</div>
+        <div class="sub" id="stageName">PING FLOOD</div>
+        <div class="bar"><i id="stageBar"></i></div>
+      </div>
+
+      <div class="panel" id="p-net">
+        <div class="ph">NETWORK STATUS</div>
+        <pre id="netBody"></pre>
+        <div class="st" id="netStatus">STATUS: NOMINAL</div>
+      </div>
+
+      <div class="panel hidden" id="p-srv">
+        <div class="ph">SERVER STATUS</div>
+        <pre id="srvBody"></pre>
+      </div>
+
+      <div class="panel" id="p-log">
+        <div class="ph">EVENT LOG</div>
+        <div id="logBody"></div>
+      </div>
+
+      <div id="p-mit">
+        <div class="ph">MITIGATION</div>
+        <div id="mitList"></div>
+      </div>
+
+      <div id="toast"></div>
+      <div id="banner"></div>
+      <div id="nodes"></div>
+      <div id="hint">LEFT CLICK: RECEIVE&nbsp;&nbsp;/&nbsp;&nbsp;RIGHT CLICK: DROP</div>
+      <div id="bigend"></div>
+    </div>
+
+    <!-- ===== TITLE ===== -->
+    <div id="title">
+      <div class="tbox">
+        <div class="corp">AVIAN CARRIER OPERATIONS CENTER</div>
+        <h1>RFC 1149 DoS</h1>
+        <div class="lead">
+          IP over Avian Carriers 運用中。<br>
+          監視対象：帯域・パケットロス・着陸容量・鳩。
+        </div>
+        <div class="keys">
+          <div><b>LEFT CLICK</b> &nbsp;RECEIVE &nbsp;<span>正常な業務通信を受信</span></div>
+          <div><b>RIGHT CLICK</b> &nbsp;DROP &nbsp;<span>攻撃パケットを破棄</span></div>
+        </div>
+        <button id="startBtn">START SHIFT</button>
+        <div class="foot">推奨環境：Chrome / Edge &nbsp;·&nbsp; 所要時間 約4分</div>
+      </div>
+    </div>
+
+    <div id="fade"></div>
+    <div id="endcard">
+      <div class="ec1">RFC 1149 DoS</div>
+      <div class="ec2">SESSION TERMINATED — PHYSICAL LAYER</div>
+      <button id="againBtn">RESTART</button>
+    </div>
+
+    <div id="mute" title="sound">♪</div>
+  </div>
+</div>
+<script>
+/* =========================================================
+   RFC 1149 DoS  —  AVIAN CARRIER OPERATIONS CENTER
+   plain HTML / CSS / JS. no build, no assets, no network.
+   ========================================================= */
+'use strict';
+
+const W = 1280, H = 720;
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+
+const $ = id => document.getElementById(id);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const ri = (a, b) => Math.floor(rnd(a, b + 1));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+function fit() {
+  document.documentElement.style.setProperty('--s',
+    Math.min(innerWidth / W, innerHeight / H));
+}
+addEventListener('resize', fit); fit();
+
+/* =========================================================
+   AUDIO  (Web Audio only)
+   ========================================================= */
+const A = {
+  ac: null, master: null, noise: null, wingSrc: null, wingGain: null,
+  on: true, lastCoo: 0,
+  init() {
+    if (this.ac) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    this.ac = new AC();
+    this.master = this.ac.createGain();
+    this.master.gain.value = .55;
+    this.master.connect(this.ac.destination);
+    // shared noise buffer
+    const n = this.ac.sampleRate * 2;
+    this.noise = this.ac.createBuffer(1, n, this.ac.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    // continuous wing-flap bed (gain driven by pigeon count)
+    const s = this.ac.createBufferSource();
+    s.buffer = this.noise; s.loop = true;
+    const bp = this.ac.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = .7;
+    const lfo = this.ac.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 11;
+    const lg = this.ac.createGain(); lg.gain.value = 480;
+    lfo.connect(lg); lg.connect(bp.frequency); lfo.start();
+    const g = this.ac.createGain(); g.gain.value = 0;
+    s.connect(bp); bp.connect(g); g.connect(this.master); s.start();
+    this.wingGain = g;
+  },
+  env(node, g, atk, dur) {
+    const t = this.ac.currentTime, p = node.gain;
+    p.setValueAtTime(0, t);
+    p.linearRampToValueAtTime(g, t + atk);
+    p.exponentialRampToValueAtTime(.0001, t + dur);
+  },
+  tone(f, dur, type, g, slide) {
+    if (!this.ac || !this.on) return;
+    const o = this.ac.createOscillator(), gn = this.ac.createGain();
+    o.type = type || 'square'; o.frequency.value = f;
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, this.ac.currentTime + dur);
+    o.connect(gn); gn.connect(this.master);
+    this.env(gn, g == null ? .12 : g, .004, dur);
+    o.start(); o.stop(this.ac.currentTime + dur + .02);
+  },
+  recv() { this.tone(1180, .07, 'square', .09); this.tone(1760, .05, 'square', .05); },
+  drop() { this.tone(240, .13, 'sawtooth', .10, 90); },
+  err() { this.tone(150, .22, 'square', .12, 70); },
+  alarm() { this.tone(760, .13, 'square', .07); setTimeout(() => this.tone(560, .16, 'square', .07), 150); },
+  ok() { this.tone(520, .09, 'sine', .1); setTimeout(() => this.tone(780, .13, 'sine', .1), 90); },
+  coo(v) {
+    if (!this.ac || !this.on) return;
+    const t = this.ac.currentTime;
+    const o = this.ac.createOscillator(), gn = this.ac.createGain(),
+      lp = this.ac.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 900;
+    const f0 = rnd(300, 420);
+    o.type = 'sine'; o.frequency.setValueAtTime(f0, t);
+    o.frequency.linearRampToValueAtTime(f0 * 1.25, t + .09);
+    o.frequency.linearRampToValueAtTime(f0 * .8, t + .34);
+    const vib = this.ac.createOscillator(), vg = this.ac.createGain();
+    vib.frequency.value = 22; vg.gain.value = 14;
+    vib.connect(vg); vg.connect(o.frequency); vib.start(); vib.stop(t + .45);
+    o.connect(lp); lp.connect(gn); gn.connect(this.master);
+    gn.gain.setValueAtTime(0, t);
+    gn.gain.linearRampToValueAtTime(v == null ? .08 : v, t + .05);
+    gn.gain.exponentialRampToValueAtTime(.0001, t + .40);
+    o.start(t); o.stop(t + .45);
+  },
+  flap(v) {
+    if (!this.ac || !this.on) return;
+    const s = this.ac.createBufferSource(); s.buffer = this.noise;
+    s.playbackRate.value = rnd(.8, 1.3);
+    const bp = this.ac.createBiquadFilter(); bp.type = 'bandpass';
+    bp.frequency.value = rnd(700, 1400); bp.Q.value = 1.1;
+    const g = this.ac.createGain();
+    s.connect(bp); bp.connect(g); g.connect(this.master);
+    this.env(g, v == null ? .07 : v, .01, .16);
+    s.start(); s.stop(this.ac.currentTime + .2);
+  },
+  bed(v) { if (this.wingGain) this.wingGain.gain.value = this.on ? v : 0; }
+};
+$('mute').onclick = () => {
+  A.on = !A.on;
+  $('mute').classList.toggle('off', !A.on);
+  if (A.master) A.master.gain.value = A.on ? .55 : 0;
+};
+
+/* =========================================================
+   PIGEON SPRITES  (prerendered offscreen canvases)
+   ========================================================= */
+const PAL = [
+  { b: '#8f96a6', d: '#606878', h: '#a9b0bd', a: '#767e8e' }, // 0 gray  normal
+  { b: '#e8bf55', d: '#a8873a', h: '#f2d489', a: '#c9a247' }, // 1 gold  priority
+  { b: '#5ec8e2', d: '#3d8ea3', h: '#93e0f2', a: '#4aa9c2' }, // 2 cyan  ping
+  { b: '#ab8ceb', d: '#7660a8', h: '#c9b3f5', a: '#8f74c8' }, // 3 purple syn
+  { b: '#e26a5e', d: '#a04a41', h: '#f09b91', a: '#c25a4f' }, // 4 red   attack
+  { b: '#e9eff5', d: '#a8b2bd', h: '#ffffff', a: '#c6cfd8' }  // 5 white pong
+];
+const SPW = 44, SPH = 36, SPCX = 22, SPCY = 19;
+const SPR = [];  // SPR[color][frame][flip]
+
+function drawBird(g, p, f) {
+  g.save(); g.translate(SPCX, SPCY);
+  const perched = (f === 3);
+  if (perched) { // feet
+    g.strokeStyle = '#d3a05a'; g.lineWidth = 1.4;
+    g.beginPath(); g.moveTo(-2, 7); g.lineTo(-2, 12); g.moveTo(3, 7); g.lineTo(3, 12); g.stroke();
+  }
+  // tail
+  g.fillStyle = p.d; g.beginPath();
+  g.moveTo(-7, -1); g.lineTo(-19, perched ? 4 : -6); g.lineTo(-18, perched ? 8 : 1); g.closePath(); g.fill();
+  // body
+  g.fillStyle = p.b; g.beginPath(); g.ellipse(0, 0, 11, 8.2, -.12, 0, 7); g.fill();
+  // wing
+  g.fillStyle = p.a;
+  if (perched) { g.beginPath(); g.ellipse(-1, 1, 8, 5, .1, 0, 7); g.fill(); }
+  else {
+    const ang = f === 0 ? -1.05 : f === 1 ? -.12 : .85;
+    g.save(); g.translate(-1, -2); g.rotate(ang);
+    g.beginPath(); g.ellipse(-3, -7, 6.4, 12.5, .25, 0, 7); g.fill();
+    g.strokeStyle = p.d; g.lineWidth = 1; g.stroke();
+    g.restore();
+  }
+  // neck + head
+  g.fillStyle = p.b; g.beginPath(); g.ellipse(6, -4, 6.5, 6, -.3, 0, 7); g.fill();
+  g.fillStyle = p.h; g.beginPath(); g.arc(11.5, -8.5, 5.2, 0, 7); g.fill();
+  // beak
+  g.fillStyle = '#e8a95c'; g.beginPath();
+  g.moveTo(15.5, -9.5); g.lineTo(21, -8); g.lineTo(15.5, -6.4); g.closePath(); g.fill();
+  // eye
+  g.fillStyle = '#111820'; g.beginPath(); g.arc(13, -10.2, 1.35, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(13.4, -10.6, .45, 0, 7); g.fill();
+  g.restore();
+}
+for (let c = 0; c < PAL.length; c++) {
+  SPR[c] = [];
+  for (let f = 0; f < 4; f++) {
+    const norm = document.createElement('canvas'); norm.width = SPW; norm.height = SPH;
+    drawBird(norm.getContext('2d'), PAL[c], f);
+    const flip = document.createElement('canvas'); flip.width = SPW; flip.height = SPH;
+    const fg = flip.getContext('2d'); fg.translate(SPW, 0); fg.scale(-1, 1); fg.drawImage(norm, 0, 0);
+    SPR[c][f] = [norm, flip];
+  }
+}
+
+/* =========================================================
+   PACKET TYPES
+   ========================================================= */
+const T = {
+  NORMAL:     { good: 1, c: 0, ttl: 15 },
+  DATA:       { good: 1, c: 0, ttl: 15 },
+  ACK:        { good: 1, c: 0, ttl: 15 },
+  PING:       { good: 0, c: 2 },
+  SYN:        { good: 0, c: 3 },
+  SPAM:       { good: 0, c: 4 },
+  ATTACK:     { good: 0, c: 4 },
+  CEO:        { good: 1, c: 1, ttl: 11, pri: 1 },
+  PAYROLL:    { good: 1, c: 1, ttl: 11, pri: 1 },
+  PRODUCTION: { good: 1, c: 1, ttl: 11, pri: 1 },
+  PONG:       { good: 0, c: 5, out: 1 }
+};
+
+/* =========================================================
+   WORLD / SITES
+   ========================================================= */
+const GY = 600;                       // ground line
+const B = { x0: 470, x1: 810, y0: 206 };  // main office building
+
+function wireY(x, y0, sag) { const t = clamp((x - 200) / 900, 0, 1); return y0 + sag * Math.sin(Math.PI * t); }
+
+function makeSite(cx, cy, regions) {
+  let cap = 0; for (const r of regions) cap += r.n;
+  return { cx, cy, regions, cap, used: 0, over: 0 };
+}
+const siteMain = makeSite(640, 380, [
+  { x0: 598, x1: 686, y: 166, n: 12 },                   // coop roof
+  { x0: 474, x1: 806, y: 202, n: 34 },                   // office roof
+  { x0: 210, x1: 1090, y: 292, n: 56, sag: 26 },         // wire 1
+  { x0: 210, x1: 1090, y: 356, n: 56, sag: 30 },         // wire 2
+  { x0: 480, x1: 800, y: 300, n: 26 },                   // ledge 1
+  { x0: 480, x1: 800, y: 378, n: 26 },                   // ledge 2
+  { x0: 480, x1: 800, y: 456, n: 26 },                   // ledge 3
+  { x0: 330, x1: 960, y: GY - 2, n: 66 }                 // ground
+]);
+const siteSecond = makeSite(1075, 452, [
+  { x0: 1030, x1: 1120, y: 386, n: 12 },
+  { x0: 1020, x1: 1130, y: 424, n: 14 },
+  { x0: 1020, x1: 1130, y: 470, n: 14 },
+  { x0: 1000, x1: 1150, y: GY - 2, n: 24 }
+]);
+const siteLot = makeSite(160, 560, [
+  { x0: 60, x1: 300, y: 548, n: 26 },
+  { x0: 55, x1: 305, y: 572, n: 28 },
+  { x0: 50, x1: 310, y: 596, n: 30 },
+  { x0: 45, x1: 315, y: 620, n: 32 }
+]);
+
+function perchSpot(site) {
+  let i = site.used++;
+  for (const r of site.regions) {
+    if (i < r.n) {
+      const t = (i + .5) / r.n;
+      const x = r.x0 + (r.x1 - r.x0) * t + rnd(-4, 4);
+      const y = (r.sag ? wireY(x, r.y, r.sag) : r.y) + rnd(-1.5, 1.5);
+      return { x, y: y - 8 };
+    }
+    i -= r.n;
+  }
+  // capacity exceeded -> pile up around the site
+  site.over++;
+  const a = Math.random() * Math.PI * 2, d = 40 + Math.sqrt(Math.random()) * (110 + site.over * .22);
+  return { x: site.cx + Math.cos(a) * d * 1.6, y: clamp(site.cy + Math.sin(a) * d, 130, GY + 6) };
+}
+
+/* =========================================================
+   GAME STATE
+   ========================================================= */
+const G = {
+  t: 0, running: false, stage: 0, stageT: 0, phase: 'play',
+  spawnAcc: 0, pigeons: [], perched: [], fx: [],
+  recv: 0, dropped: 0, lost: 0, halfOpen: 0, pong: 0, seen: 0, lossEma: .02,
+  loss: 0, bw: 0, statusTxt: 'NOMINAL',
+  rateLimit: 0, firewall: 0, lb: false, blackhole: false,
+  guard: null, clock: 8 * 3600 + 56 * 60, cam: { x: 640, y: 360, z: 1, tz: 1, tx: 640, ty: 360 },
+  shake: 0, mouse: { x: 0, y: 0, down: 0 }, endT: 0, endStep: 0, truck: null, worker: null
+};
+
+const STAGES = [
+  { no: 1, name: 'PING FLOOD', dur: 48 },
+  { no: 2, name: 'SYN FLOOD', dur: 50 },
+  { no: 3, name: 'BANDWIDTH SATURATION', dur: 54 },
+  { no: 4, name: 'DISTRIBUTED DENIAL OF SERVICE', dur: 62 }
+];
+
+/* =========================================================
+   LOG / TOAST / BANNER
+   ========================================================= */
+const logBody = $('logBody');
+function tstamp() {
+  const s = Math.floor(G.clock) % 86400;
+  const p = n => String(n).padStart(2, '0');
+  return p(Math.floor(s / 3600)) + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60);
+}
+function log(msg, cls, forceTime) {
+  const d = document.createElement('div');
+  d.className = cls || '';
+  d.textContent = (forceTime || tstamp()) + '  ' + msg;
+  logBody.appendChild(d);
+  while (logBody.children.length > 26) logBody.removeChild(logBody.firstChild);
+}
+let toastLast = 0;
+function toast(txt, gap) {
+  const now = performance.now();
+  if (now - toastLast < (gap == null ? 900 : gap)) return;
+  toastLast = now;
+  const d = document.createElement('div');
+  d.innerHTML = txt;
+  $('toast').appendChild(d);
+  setTimeout(() => d.remove(), 2500);
+}
+function banner(txt, sub) {
+  const d = document.createElement('div');
+  d.innerHTML = txt + (sub ? '<small>' + sub + '</small>' : '');
+  $('banner').appendChild(d);
+  setTimeout(() => d.remove(), 2700);
+  A.alarm();
+}
+
+/* =========================================================
+   PIGEONS
+   ========================================================= */
+function spawn(type, dir, site) {
+  const d = T[type];
+  const p = {
+    type, d, c: d.c, site: site || siteMain,
+    x: 0, y: 0, vx: 0, vy: 0, st: 'fly', fr: Math.random() * 3, fs: rnd(7, 11),
+    age: 0, hoverA: Math.random() * 6.28, flip: 0, hit: 0, orbA: 0, orbR: 0
+  };
+  if (d.out) { // leaving the building (PONG)
+    p.x = 640 + rnd(-40, 40); p.y = 190 + rnd(-14, 14); p.st = 'leave';
+    const a = rnd(-2.6, -.5);
+    p.vx = Math.cos(a) * 150 * (Math.random() < .5 ? -1 : 1); p.vy = Math.sin(a) * 130;
+  } else {
+    dir = dir || pick(['L', 'R', 'T']);
+    if (dir === 'L') { p.x = rnd(-140, -50); p.y = rnd(90, 520); }
+    else if (dir === 'R') { p.x = rnd(W + 50, W + 140); p.y = rnd(90, 520); }
+    else if (dir === 'T') { p.x = rnd(60, W - 60); p.y = rnd(-140, -50); }
+    else { p.x = rnd(60, W - 60); p.y = rnd(H + 40, H + 120); }
+    const s = p.site;
+    p.tx = s.cx + rnd(-150, 150); p.ty = s.cy + rnd(-130, 90);
+    const spd = [[74, 108], [90, 130], [106, 152], [120, 172]][G.stage] || [105, 165];
+    const sp = rnd(spd[0], spd[1]);
+    const a = Math.atan2(p.ty - p.y, p.tx - p.x);
+    p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp;
+  }
+  G.pigeons.push(p);
+  if (!d.out) G.seen++;
+  return p;
+}
+
+/* rolling packet-loss estimate: 1 = mishandled, 0 = handled correctly */
+function mark(ok) { G.lossEma += ((ok ? 0 : 1) - G.lossEma) * .045; }
+
+function feathers(x, y, n, col) {
+  for (let i = 0; i < n; i++)
+    G.fx.push({ x, y, vx: rnd(-70, 70), vy: rnd(-90, -10), r: rnd(2, 4.5), l: 1, col: col || '#dfe7ee' });
+}
+function popText(x, y, txt, col) { G.fx.push({ txt, x, y, vy: -26, l: 1.1, col }); }
+
+function perch(p) {
+  const s = p.site, sp = perchSpot(s);
+  G.perched.push({ x: sp.x, y: sp.y, c: p.c, flip: Math.random() < .5 ? 1 : 0, site: s });
+  if (Math.random() < .25) A.coo(.05);
+}
+
+/* effect when a pigeon reaches the building unhandled */
+function arrive(p) {
+  const quiet = (G.phase !== 'play');
+  if (!p.d.good) mark(0);
+  if (p.type === 'PING') {
+    if (!quiet) { toast('ICMP REQUEST<br>Sending reply...'); log('ICMP echo request received — reply dispatched', 'w'); }
+    if (!quiet) { spawn('PONG'); G.pong++; }
+    perch(p); return 1;
+  }
+  if (p.type === 'SYN') {
+    G.halfOpen++;
+    if (!quiet) log('SYN received — SYN/ACK sent, awaiting ACK', 'w');
+    p.st = 'wait'; p.waitT = 0; return 0; // stays half-open, hovering
+  }
+  if (!p.d.good) { perch(p); return 1; }
+  return 0;
+}
+
+function handle(p, action) {
+  if (p.hit) return;
+  p.hit = 1;
+  const good = p.d.good;
+  mark(action === (good ? 'recv' : 'drop'));
+  if (action === 'recv') {
+    if (good) {
+      G.recv++; A.recv(); popText(p.x, p.y - 24, 'RECEIVED', '#7dffcb');
+      log((p.d.pri ? 'PRIORITY ' : '') + p.type + ' packet received', 'ok');
+      p.st = 'leave'; p.vx = rnd(-40, 40); p.vy = -180;
+    } else {
+      A.err(); popText(p.x, p.y - 24, 'ACCEPTED', '#ff6a72');
+      if (p.type === 'PING') {
+        toast('ICMP REQUEST<br>Sending reply...');
+        log('ICMP echo request accepted — reply dispatched', 'w');
+        spawn('PONG'); G.pong++;
+      } else if (p.type === 'SYN') {
+        G.halfOpen++; log('SYN accepted — half-open connection retained', 'w');
+      } else {
+        log(p.type + ' accepted — coop load increased', 'e');
+      }
+      perch(p); p.st = 'gone';
+    }
+  } else { // drop
+    if (good) {
+      G.lost++; A.err(); popText(p.x, p.y - 24, 'BUSINESS PACKET DROPPED', '#ff6a72');
+      log('DROP: ' + p.type + ' — business communication failed', 'e');
+      p.st = 'leave'; p.vx = rnd(-60, 60); p.vy = -170;
+    } else {
+      if (Math.random() < .12) { // gag: drop failure
+        p.hit = 0;
+        toast('DROP FAILED:<br>Pigeon refused to leave.', 2200);
+        log('DROP FAILED — pigeon refused to leave', 'w');
+        A.coo(.11); return;
+      }
+      G.dropped++; A.drop(); feathers(p.x, p.y, 5, PAL[p.c].b);
+      popText(p.x, p.y - 24, 'DROPPED', '#8fb4ff');
+      p.st = 'leave'; p.vx = (p.x < 640 ? -1 : 1) * rnd(140, 230); p.vy = rnd(-90, -20);
+    }
+  }
+}
+
+/* =========================================================
+   INPUT
+   ========================================================= */
+function toWorld(e) {
+  const r = cv.getBoundingClientRect();
+  const sx = (e.clientX - r.left) / r.width * W, sy = (e.clientY - r.top) / r.height * H;
+  const c = G.cam;
+  return { x: (sx - W / 2) / c.z + c.x, y: (sy - H / 2) / c.z + c.y };
+}
+function clickAt(w, action) {
+  let best = null, bd = 30 * 30;
+  for (let i = G.pigeons.length - 1; i >= 0; i--) {
+    const p = G.pigeons[i];
+    if (p.hit || p.st === 'gone' || p.st === 'leave') continue;
+    const dx = p.x - w.x, dy = p.y - w.y, d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; best = p; }
+  }
+  if (best) { handle(best, action); return; }
+  // perched pigeons: they simply do not move
+  for (let i = G.perched.length - 1; i >= 0; i--) {
+    const q = G.perched[i], dx = q.x - w.x, dy = q.y - w.y;
+    if (dx * dx + dy * dy < 24 * 24) {
+      if (action === 'drop') {
+        toast('DROP FAILED:<br>Pigeon refused to leave.', 1500);
+        A.coo(.12);
+      } else { A.coo(.1); }
+      return;
+    }
+  }
+}
+document.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('mousedown', e => {
+  if (!G.running) return;
+  A.init();
+  G.mouse.down = e.button === 2 ? 2 : 1;
+  clickAt(toWorld(e), e.button === 2 ? 'drop' : 'recv');
+});
+addEventListener('mouseup', () => G.mouse.down = 0);
+cv.addEventListener('mousemove', e => {
+  const w = toWorld(e); G.mouse.x = w.x; G.mouse.y = w.y;
+  if (G.mouse.down && G.running) clickAt(w, G.mouse.down === 2 ? 'drop' : 'recv');
+});
+
+/* =========================================================
+   MITIGATIONS
+   ========================================================= */
+const MIT = [
+  {
+    id: 'rate', name: 'RATE LIMIT', desc: '着陸レート制限 / 1 min',
+    run() {
+      G.rateLimit = 26;
+      log('Rate limit applied: 20 landings/min', 'n');
+      toast('APPLYING RATE LIMIT...<br>Landing slots restricted', 0);
+      setTimeout(() => { banner('AIRSPACE QUEUE INCREASED', 'Pigeons are holding overhead'); }, 2600);
+    }
+  },
+  {
+    id: 'fw', name: 'FIREWALL', desc: 'パケットフィルタ / 目視検査',
+    run() {
+      G.firewall = 22;
+      G.guard = { x: 200, y: 470, dir: 1, kill: 0 };
+      log('Packet filter engaged — inspecting pigeons', 'n');
+      toast('Applying packet filter...<br>Inspecting pigeon...', 0);
+    }
+  },
+  {
+    id: 'lb', name: 'LOAD BALANCER', desc: '第二鳩舎を増設',
+    run() {
+      G.lb = true;
+      log('Secondary coop online — traffic distributed', 'n');
+      toast('LOAD BALANCER ONLINE<br>Secondary coop accepting traffic', 0);
+    }
+  },
+  {
+    id: 'bh', name: 'BLACKHOLE ROUTE', desc: '攻撃通信を空き地へ誘導',
+    run() {
+      G.blackhole = true;
+      log('Blackhole route installed — 0.0.0.0/0 -> vacant lot', 'n');
+      toast('BLACKHOLE ROUTE ACTIVE<br>Redirecting hostile carriers', 0);
+    }
+  }
+];
+function addMit(m) {
+  const b = document.createElement('button');
+  b.className = 'mit newb';
+  b.innerHTML = m.name + '<small>' + m.desc + '</small>';
+  b.onclick = () => {
+    if (b.classList.contains('used')) return;
+    b.classList.add('used'); b.classList.remove('newb');
+    A.ok(); m.run();
+  };
+  m.btn = b;
+  $('mitList').appendChild(b);
+  log('Mitigation available: ' + m.name, 'n');
+}
+
+/* =========================================================
+   STAGE DIRECTOR
+   ========================================================= */
+function startStage(i) {
+  G.stage = i; G.stageT = 0;
+  const s = STAGES[i];
+  $('stageNo').textContent = 'STAGE ' + s.no;
+  $('stageName').textContent = s.name;
+  if (i === 0) {
+    log('Link up. Avian carrier service nominal.', 'ok');
+  } else if (i === 1) {
+    banner('SYN FLOOD DETECTED', 'Connection requests without follow-up');
+    log('Anomaly: excessive connection requests', 'w');
+    addMit(MIT[1]);
+  } else if (i === 2) {
+    banner('BANDWIDTH SATURATION', 'Business traffic mixed with hostile carriers');
+    addMit(MIT[2]);
+  } else if (i === 3) {
+    banner('DISTRIBUTED ATTACK DETECTED', 'Sources: TOKYO / OSAKA / NAGOYA / OVERSEAS');
+    addMit(MIT[3]);
+    showNodes();
+  }
+}
+function showNodes() {
+  const list = [
+    ['TOKYO PIGEON NODE', 'left:16px;top:300px'],
+    ['OSAKA PIGEON NODE', 'right:16px;top:300px'],
+    ['NAGOYA PIGEON NODE', 'left:50%;top:64px;transform:translateX(-50%)'],
+    ['OVERSEAS PIGEON NODE', 'left:50%;bottom:196px;transform:translateX(-50%)']
+  ];
+  list.forEach((n, i) => setTimeout(() => {
+    if (G.phase !== 'play') return;
+    const d = document.createElement('div');
+    d.textContent = '◀ ' + n[0]; d.setAttribute('style', n[1]);
+    $('nodes').appendChild(d); A.tone(320, .1, 'square', .08);
+  }, 400 + i * 350));
+}
+
+/* spawn schedule per stage */
+function spawnRate() {
+  const s = G.stage, t = G.stageT, dur = STAGES[s].dur;
+  const k = t / dur;
+  if (s === 0) return t < 14 ? .5 : .6 + k * 1.9;
+  if (s === 1) return 1.8 + k * 2.8;
+  if (s === 2) return 3.0 + k * 4.8;
+  return 10 + k * k * 44;
+}
+function spawnTable() {
+  const s = G.stage, k = G.stageT / STAGES[s].dur;
+  if (s === 0) {
+    if (G.stageT < 14) return pick(['NORMAL', 'DATA', 'ACK', 'NORMAL']);
+    const ping = Math.min(.78, (G.stageT - 14) / 26);
+    return Math.random() < ping ? 'PING' : pick(['NORMAL', 'DATA', 'ACK']);
+  }
+  if (s === 1) {
+    const syn = .30 + k * .45;
+    const r = Math.random();
+    if (r < syn) return 'SYN';
+    if (r < syn + .18) return 'PING';
+    return pick(['NORMAL', 'DATA', 'ACK']);
+  }
+  if (s === 2) {
+    const r = Math.random();
+    if (r < .10) return pick(['CEO', 'PAYROLL', 'PRODUCTION']);
+    if (r < .24) return pick(['NORMAL', 'DATA', 'ACK']);
+    if (r < .45) return 'SYN';
+    if (r < .68) return 'PING';
+    return 'SPAM';
+  }
+  const r = Math.random();
+  if (r < .05) return pick(['CEO', 'PAYROLL', 'PRODUCTION']);
+  if (r < .12) return pick(['NORMAL', 'DATA', 'ACK']);
+  if (r < .34) return 'SYN';
+  if (r < .56) return 'PING';
+  if (r < .78) return 'SPAM';
+  return 'ATTACK';
+}
+
+/* =========================================================
+   UPDATE
+   ========================================================= */
+const MAXFLY = 950, MAXPERCH = 4200;
+
+function update(dt) {
+  G.t += dt; G.clock += dt;
+  const cam = G.cam;
+  cam.z += (cam.tz - cam.z) * Math.min(1, dt * 1.1);
+  cam.x += (cam.tx - cam.x) * Math.min(1, dt * 1.1);
+  cam.y += (cam.ty - cam.y) * Math.min(1, dt * 1.1);
+  if (G.shake > 0) G.shake -= dt;
+
+  if (G.phase === 'play') {
+    G.stageT += dt;
+    const st = STAGES[G.stage];
+    $('stageBar').style.right = (100 - G.stageT / st.dur * 100) + '%';
+    // spawns
+    G.spawnAcc += spawnRate() * dt;
+    while (G.spawnAcc >= 1) {
+      G.spawnAcc -= 1;
+      if (G.pigeons.length < MAXFLY) {
+        const type = spawnTable();
+        const dir = G.stage === 3 ? pick(['L', 'R', 'T', 'T', 'B', 'L', 'R']) : pick(['L', 'R', 'T']);
+        let site = siteMain;
+        if (G.lb && Math.random() < .45 && siteSecond.used < siteSecond.cap + 260) site = siteSecond;
+        if (G.blackhole && !T[type].good && Math.random() < .6) site = siteLot;
+        spawn(type, dir, site);
+      }
+    }
+    // stage end
+    if (G.stageT >= st.dur) {
+      if (G.stage < STAGES.length - 1) startStage(G.stage + 1);
+      else beginEnding();
+    }
+    if (G.stage === 0 && G.stageT > 15 && !G.pingNoted) {
+      G.pingNoted = 1; banner('PING FLOOD DETECTED', 'ICMP echo requests: rising');
+      log('ICMP echo request rate exceeds threshold', 'w');
+    }
+    if (G.stage === 0 && G.stageT > 26 && !G.mit0) { G.mit0 = 1; addMit(MIT[0]); }
+  } else {
+    ending(dt);
+  }
+
+  // rate limit / firewall timers
+  if (G.rateLimit > 0) {
+    G.rateLimit -= dt;
+    if (G.rateLimit <= 0) {
+      log('Rate limit expired — holding queue released', 'e');
+      banner('QUEUE FLUSHED', 'All holding carriers are landing at once');
+      for (const p of G.pigeons) if (p.st === 'orbit') { p.st = 'fly'; }
+    }
+  }
+  if (G.firewall > 0) {
+    G.firewall -= dt;
+    const g = G.guard;
+    if (g) {
+      g.x += g.dir * 210 * dt;
+      if (g.x > 1060) { g.x = 1060; g.dir = -1; }
+      if (g.x < 180) { g.x = 180; g.dir = 1; }
+      for (const p of G.pigeons) {
+        if (p.hit || p.st === 'gone' || p.st === 'leave') continue;
+        if (Math.abs(p.x - g.x) < 54 && Math.abs(p.y - g.y) < 84 && !p.d.good) {
+          p.hit = 1; p.st = 'leave'; p.vx = g.dir * 250; p.vy = rnd(-120, -40);
+          feathers(p.x, p.y, 3, PAL[p.c].b); g.kill++; G.dropped++;
+          if (g.kill % 7 === 0) toast('Inspecting pigeon...<br>' + g.kill + ' carriers refused', 1400);
+        }
+      }
+    }
+    if (G.firewall <= 0) {
+      G.guard = null;
+      banner('FILTER OVERWHELMED', 'Inspection rate: 1 pigeon / 3 s');
+      log('Packet filter overwhelmed — inspection abandoned', 'e');
+    }
+  }
+  if (G.lb && !G.lbFull && siteSecond.used > siteSecond.cap) {
+    G.lbFull = 1;
+    banner('SECONDARY COOP SATURATED', 'Load balancing target unavailable');
+    log('Secondary coop saturated', 'e');
+  }
+  if (G.blackhole && !G.bhFull && siteLot.used > siteLot.cap) {
+    G.bhFull = 1;
+    banner('BLACKHOLE ROUTE FULL', 'Vacant lot at 100% capacity');
+    log('Blackhole sink full — vacant lot is now black', 'e');
+  }
+
+  // pigeons
+  const rlBlock = G.rateLimit > 0;
+  for (let i = G.pigeons.length - 1; i >= 0; i--) {
+    const p = G.pigeons[i];
+    p.age += dt; p.fr += dt * p.fs;
+    if (p.st === 'fly') {
+      const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy);
+      const sp = Math.hypot(p.vx, p.vy) || 130;
+      p.vx += (dx / (d || 1) * sp - p.vx) * Math.min(1, dt * 2.4);
+      p.vy += (dy / (d || 1) * sp - p.vy) * Math.min(1, dt * 2.4);
+      p.x += p.vx * dt; p.y += p.vy * dt + Math.sin(G.t * 6 + p.hoverA) * 8 * dt;
+      if (d < 26) {
+        // no room left: hold overhead (airspace queue)
+        const full = p.site.used > p.site.cap * 1.5 && !p.d.good && Math.random() < .55;
+        if (rlBlock || full) {
+          p.st = 'orbit'; p.orbA = Math.atan2(p.y - p.site.cy, p.x - p.site.cx);
+          p.orbR = rnd(150, 320);
+        } else {
+          const consumed = arrive(p);
+          if (consumed) p.st = 'gone';
+          else if (p.st !== 'wait') { p.st = 'hover'; p.hoverT = 0; }
+        }
+      }
+    } else if (p.st === 'orbit') {
+      p.orbA += dt * .8; p.orbR += Math.sin(G.t + p.hoverA) * 6 * dt;
+      const nx = p.site.cx + Math.cos(p.orbA) * p.orbR * 1.25;
+      const ny = p.site.cy + Math.sin(p.orbA) * p.orbR * .55;
+      p.vx = (nx - p.x) / Math.max(dt, .001); p.x = nx; p.y = ny;
+    } else if (p.st === 'hover' || p.st === 'wait') {
+      p.hoverT = (p.hoverT || 0) + dt;
+      p.x += Math.cos(G.t * 1.4 + p.hoverA) * 26 * dt;
+      p.y += Math.sin(G.t * 2.1 + p.hoverA * 2) * 22 * dt;
+      p.vx = Math.cos(G.t * 1.4 + p.hoverA);
+      const ttl = p.d.ttl || 14;
+      if (p.st === 'hover' && p.hoverT > ttl) {
+        p.st = 'leave'; p.vx = rnd(-60, 60); p.vy = -160; p.hit = 1;
+        if (p.d.good) {
+          G.lost++; mark(0);
+          if (p.d.pri) {
+            popText(p.x, p.y - 26, p.type + ' PACKET LOST', '#ff6a72');
+            log(p.type + ' PACKET LOST — no handler available', 'e'); A.err();
+          } else log(p.type + ' packet expired', 'w');
+        }
+      }
+      if (p.st === 'wait' && p.hoverT > 5) { perch(p); p.st = 'gone'; }
+    } else if (p.st === 'leave') {
+      p.vy += 40 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.x < -180 || p.x > W + 180 || p.y < -180 || p.y > H + 220) p.st = 'gone';
+    } else if (p.st === 'burst') {
+      p.vy += 30 * dt; p.vx *= .995;
+      p.x += p.vx * dt; p.y += p.vy * dt + Math.sin(G.t * 8 + p.hoverA) * 20 * dt;
+      if (p.y > GY - 10 && Math.random() < .02) { perch(p); p.st = 'gone'; }
+    }
+    if (p.st === 'gone') G.pigeons.splice(i, 1);
+    else p.flip = p.vx < 0 ? 1 : 0;
+  }
+  if (G.perched.length > MAXPERCH) G.perched.splice(0, G.perched.length - MAXPERCH);
+
+  // fx
+  for (let i = G.fx.length - 1; i >= 0; i--) {
+    const f = G.fx[i];
+    f.l -= dt * (f.txt ? .8 : .7);
+    if (f.txt) { f.y += f.vy * dt; }
+    else { f.vy += 120 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= .98; }
+    if (f.l <= 0) G.fx.splice(i, 1);
+  }
+
+  // ambience
+  const total = G.pigeons.length + G.perched.length;
+  A.bed(Math.min(.5, total / 2600));
+  const cooRate = Math.min(9, total / 42);
+  G.cooAcc = (G.cooAcc || 0) + cooRate * dt;
+  while (G.cooAcc >= 1) { G.cooAcc -= 1; if (Math.random() < .8) A.coo(clamp(.05 + total / 4000, .05, .17)); }
+  G.flapAcc = (G.flapAcc || 0) + Math.min(14, total / 30) * dt;
+  while (G.flapAcc >= 1) { G.flapAcc -= 1; if (Math.random() < .5) A.flap(clamp(.02 + total / 9000, .02, .08)); }
+}
+
+/* =========================================================
+   METRICS PANEL
+   ========================================================= */
+function pad(k, v) { return (k + '                ').slice(0, 17) + v; }
+let hudAcc = 0;
+function updateHud(dt) {
+  hudAcc += dt; if (hudAcc < .13) return; hudAcc = 0;
+  const fly = G.pigeons.length, per = G.perched.length;
+  const cap = siteMain.cap;
+  const bw = clamp(Math.round(fly / 5.2 + G.stage * 6), 0, 100);
+  const loss = clamp(Math.round(G.lossEma * 100), 0, 99);
+  const land = Math.round(per / cap * 100);
+  let body = '';
+  body += pad('Bandwidth', String(bw).padStart(4) + '%') + '\n';
+  body += pad('Packet Loss', String(loss).padStart(4) + '%') + '\n';
+  body += pad('Landing Capacity', String(land).padStart(4) + '%') + '\n';
+  body += pad('Pigeon Queue', String(fly).padStart(5)) + '\n';
+  body += pad('Half-open', String(G.halfOpen).padStart(5)) + '\n';
+  body += pad('Perched Total', String(per).padStart(5)) + '\n';
+  body += '\n';
+  body += pad('Received', String(G.recv).padStart(5)) + '\n';
+  body += pad('Dropped', String(G.dropped).padStart(5)) + '\n';
+  body += pad('Business Lost', String(G.lost).padStart(5));
+  $('netBody').textContent = body;
+  const score = bw * .5 + land * .5 + loss * .4;
+  let s = 'NOMINAL', cls = '';
+  if (score > 30) { s = 'DEGRADED'; cls = 'warn'; }
+  if (score > 75) { s = 'CRITICAL'; cls = 'bad'; }
+  if (score > 130) { s = 'SATURATED'; cls = 'bad'; }
+  if (land > 220) { s = 'LAYER 1 FAILURE'; cls = 'bad'; }
+  const el = $('netStatus');
+  el.textContent = 'STATUS: ' + s;
+  el.className = 'st ' + cls;
+  if (G.halfOpen && G.halfOpen % 40 === 0 && G.halfOpenNote !== G.halfOpen) {
+    G.halfOpenNote = G.halfOpen;
+    toast('Half-open Pigeons: ' + G.halfOpen, 1200);
+  }
+}
+
+/* =========================================================
+   ENDING
+   ========================================================= */
+function beginEnding() {
+  G.phase = 'end'; G.endT = 0; G.endStep = 0;
+  $('p-mit').classList.add('hidden');
+  $('nodes').innerHTML = '';
+  $('stageBar').style.right = '0%';
+  log('Attack traffic ceased.', 'ok');
+}
+function carpet() {
+  // office facade, windows, entrance, road, sidewalk — everything
+  const zones = [
+    { x0: 300, x1: 990, y0: GY - 6, y1: GY + 4, n: 260 },      // in front of the entrance
+    { x0: 200, x1: 1090, y0: 610, y1: 700, n: 300 },           // sidewalk
+    { x0: 60, x1: 1240, y0: 700, y1: 900, n: 340 },            // road
+    { x0: 474, x1: 806, y0: 210, y1: 590, n: 300 },            // facade + windows
+    { x0: 330, x1: 950, y0: 470, y1: 600, n: 200 },            // entrance porch
+    { x0: -300, x1: 1600, y0: 900, y1: 1040, n: 180 }          // far road
+  ];
+  for (const z of zones)
+    for (let i = 0; i < z.n; i++)
+      G.perched.push({
+        x: rnd(z.x0, z.x1), y: rnd(z.y0, z.y1), c: ri(0, 5) === 5 ? 5 : ri(0, 4),
+        flip: Math.random() < .5 ? 1 : 0, site: siteMain
+      });
+  siteMain.used += 1580;
+}
+const ENDLOG = [
+  ['08:59:58', 'Packet received', 'ok'],
+  ['08:59:59', 'Packet received', 'ok'],
+  ['09:00:00', 'Pigeon received', ''],
+  ['09:00:01', 'Pigeon received', ''],
+  ['09:00:02', 'Pigeon received', ''],
+  ['09:00:03', 'Too many pigeons', 'w'],
+  ['09:00:04', 'Office unavailable', 'e']
+];
+function ending(dt) {
+  G.endT += dt;
+  const t = G.endT, step = G.endStep;
+  // stop spawning; clear hostile air traffic gradually
+  if (step === 0) {
+    for (const p of G.pigeons) if (p.st === 'fly' || p.st === 'orbit' || p.st === 'hover' || p.st === 'wait') {
+      if (Math.random() < dt * 1.6) { p.st = 'leave'; p.hit = 1; p.vx = rnd(-160, 160); p.vy = rnd(-200, -80); }
+    }
+    if (t > 2.5) {
+      G.endStep = 1;
+      $('p-net').classList.add('hidden');
+      $('p-srv').classList.remove('hidden');
+      $('srvBody').textContent =
+        pad('CPU', '  12%') + '\n' + pad('MEMORY', '  31%') + '\n' +
+        pad('DISK', '   8%') + '\n' + pad('NETWORK', 'NORMAL');
+      $('stageName').textContent = 'RECOVERED';
+      $('stageNo').textContent = 'STAGE 5';
+      log('Traffic normalized. All monitored metrics nominal.', 'ok');
+      toast('SERVICE RESTORED?', 0);
+      A.ok();
+      $('hint').style.opacity = 0;
+    }
+  } else if (step === 1) {
+    if (t > 8.5) {
+      G.endStep = 2;
+      banner('NEW INCIDENT DETECTED', 'Source: unclassified');
+      A.alarm(); G.shake = .6;
+      $('nodes').innerHTML = '';
+    }
+  } else if (step === 2) {
+    if (t > 11) {
+      G.endStep = 3;
+      G.cam.tz = .52; G.cam.tx = 640; G.cam.ty = 470;
+      carpet();
+      G.worker = { x: 170, y: GY + 84, vx: 42, st: 'walk', t: 0, bob: 0 };
+      log('Camera 3 (front entrance) — visual check', 'n');
+    }
+  } else if (step === 3) {
+    if (t > 16) { G.endStep = 4; G.endLogI = 0; G.endLogT = 0; }
+  } else if (step === 4) {
+    G.endLogT += dt;
+    if (G.endLogT > .62 && G.endLogI < ENDLOG.length) {
+      G.endLogT = 0;
+      const l = ENDLOG[G.endLogI++];
+      log(l[1], l[2], l[0]);
+      if (G.endLogI > 2) A.coo(.16); else A.tone(1180, .05, 'square', .07);
+    }
+    if (G.endLogI >= ENDLOG.length && t > 21.5) {
+      G.endStep = 5;
+      const b = $('bigend');
+      b.classList.add('scrim');
+      b.innerHTML = '<div class="huge">SERVICE DENIED</div>' +
+        '<div class="cause">Cause:<br>Physical Layer<br><span style="color:#ff6a72">Layer 1 Problem Detected</span></div>';
+      b.style.opacity = 0; b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 900, fill: 'forwards' });
+      A.err(); A.alarm(); G.shake = 1;
+      $('netStatus').textContent = 'STATUS: LAYER 1 FAILURE';
+    }
+  } else if (step === 5) {
+    if (t > 29.5) {
+      G.endStep = 6;
+      const b = $('bigend');
+      b.innerHTML = '<div class="rep"><b>SECURITY REPORT</b><br><br>' +
+        'Recommendation:<br>RFC1149 is too slow for<br>practical DoS attacks.<br><br>' +
+        '<b>SEVERITY: LOW</b></div>';
+      b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, fill: 'forwards' });
+      A.ok();
+    }
+  } else if (step === 6) {
+    if (t > 35) {
+      G.endStep = 7;
+      G.truck = { x: 1900, y: GY + 62, st: 'drive', t: 0 };
+      $('bigend').innerHTML = ''; $('bigend').classList.remove('scrim');
+      log('Vehicle approaching front entrance', 'n');
+    }
+  } else if (step === 7) {
+    const tr = G.truck;
+    if (tr.st === 'drive') {
+      tr.x -= 300 * dt;
+      if (tr.x < 1050) { tr.st = 'open'; tr.t = 0; A.tone(180, .5, 'sawtooth', .1, 90); }
+    } else if (tr.st === 'open') {
+      tr.t += dt;
+      if (tr.t > 1.1) {
+        tr.st = 'burst'; tr.t = 0;
+        $('bigend').innerHTML = '<div class="huge" style="font-size:40px;background:rgba(3,6,9,.78);' +
+          'padding:16px 34px;border-top:1px solid rgba(255,80,90,.4);border-bottom:1px solid rgba(255,80,90,.4)">' +
+          'ATTACKER HAS OPTIMIZED DELIVERY</div>';
+        $('bigend').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, fill: 'forwards' });
+        G.shake = 3;
+      }
+    } else if (tr.st === 'burst') {
+      tr.t += dt;
+      const n = Math.min(26, Math.floor(dt * 260));
+      for (let i = 0; i < n; i++) {
+        if (G.pigeons.length > MAXFLY) break;
+        const p = spawn('SPAM', 'L', siteMain);
+        p.x = tr.x - 40 + rnd(-20, 20); p.y = tr.y - 40 + rnd(-30, 30);
+        p.st = 'burst'; p.hit = 1;
+        const a = rnd(Math.PI * .75, Math.PI * 1.35);
+        const sp = rnd(180, 420);
+        p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp - rnd(40, 180);
+      }
+      if (Math.random() < dt * 26) A.flap(.12);
+      if (Math.random() < dt * 12) A.coo(.2);
+      if (tr.t > 4.5) { G.endStep = 8; $('fade').style.opacity = 1; A.bed(.5); }
+    }
+  } else if (step === 8) {
+    if (t > 43) {
+      G.endStep = 9;
+      G.running = false;
+      $('endcard').classList.add('on');
+      $('mute').classList.add('hide');
+      if (A.master) A.master.gain.exponentialRampToValueAtTime(.0001, A.ac.currentTime + 1.2);
+    }
+  }
+
+  // worker animation
+  const w = G.worker;
+  if (w) {
+    w.t += dt; w.bob += dt * 7;
+    if (w.st === 'walk') {
+      w.x += w.vx * dt;
+      if (w.x > 430) { w.st = 'blocked'; w.t = 0; A.coo(.18); }
+    } else if (w.st === 'blocked') {
+      w.x += Math.sin(w.t * 1.6) * 14 * dt;
+      if (w.t > 2 && !w.noted) { w.noted = 1; }
+    }
+  }
+}
+
+/* =========================================================
+   RENDER
+   ========================================================= */
+function skyline(x0, x1, base, seed, col) {
+  ctx.fillStyle = col;
+  let x = x0, s = seed;
+  while (x < x1) {
+    s = (s * 9301 + 49297) % 233280;
+    const r = s / 233280;
+    const w = 60 + r * 90, h = 90 + ((s >> 4) % 220);
+    ctx.fillRect(x, base - h, w - 6, h);
+    x += w;
+  }
+}
+function drawBuilding() {
+  // main office
+  ctx.fillStyle = '#1b2530'; ctx.fillRect(B.x0, B.y0, B.x1 - B.x0, GY - B.y0);
+  ctx.fillStyle = '#243040'; ctx.fillRect(B.x0, B.y0, 14, GY - B.y0);
+  ctx.fillStyle = '#0f1720'; ctx.fillRect(B.x0 - 12, B.y0 - 10, B.x1 - B.x0 + 24, 12);
+  // windows
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) {
+    const x = B.x0 + 24 + c * 52, y = B.y0 + 30 + r * 78;
+    ctx.fillStyle = (r * 6 + c) % 5 === 0 ? '#33526b' : '#2a3f52';
+    ctx.fillRect(x, y, 38, 46);
+    ctx.fillStyle = 'rgba(150,220,255,.10)'; ctx.fillRect(x, y, 38, 14);
+  }
+  // ledges
+  ctx.fillStyle = '#101a24';
+  for (const y of [308, 386, 464]) ctx.fillRect(B.x0 - 6, y, B.x1 - B.x0 + 12, 6);
+  // entrance
+  ctx.fillStyle = '#0b1219'; ctx.fillRect(608, 512, 72, 88);
+  ctx.strokeStyle = '#3a5a70'; ctx.lineWidth = 2; ctx.strokeRect(608, 512, 72, 88);
+  ctx.fillStyle = '#5fae98'; ctx.font = '10px Consolas,monospace'; ctx.textAlign = 'center';
+  ctx.fillText('ENTRANCE', 644, 506);
+  // company sign
+  ctx.fillStyle = '#0d151d'; ctx.fillRect(520, 228, 240, 30);
+  ctx.strokeStyle = 'rgba(90,220,190,.4)'; ctx.lineWidth = 1; ctx.strokeRect(520, 228, 240, 30);
+  ctx.fillStyle = '#7fe3c4'; ctx.font = '13px Consolas,monospace';
+  ctx.fillText('RFC1149 NETWORK SERVICES', 640, 248);
+  // rooftop coop (dovecote)
+  ctx.fillStyle = '#2a3a30'; ctx.fillRect(596, 172, 92, 36);
+  ctx.fillStyle = '#3b5145'; ctx.beginPath();
+  ctx.moveTo(586, 172); ctx.lineTo(642, 146); ctx.lineTo(698, 172); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#0c1410';
+  for (let i = 0; i < 3; i++) ctx.fillRect(606 + i * 28, 182, 16, 18);
+  ctx.fillStyle = '#4f8f7c'; ctx.font = '9px Consolas,monospace';
+  ctx.fillText('COOP-01', 642, 206);
+  ctx.textAlign = 'left';
+}
+function drawSecondCoop() {
+  if (!G.lb) return;
+  ctx.fillStyle = '#1b2530'; ctx.fillRect(1010, 400, 130, 200);
+  ctx.fillStyle = '#3b5145'; ctx.beginPath();
+  ctx.moveTo(1000, 400); ctx.lineTo(1075, 368); ctx.lineTo(1150, 400); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#0c1410';
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) ctx.fillRect(1024 + i * 36, 416 + j * 46, 22, 26);
+  ctx.fillStyle = '#4f8f7c'; ctx.font = '9px Consolas,monospace'; ctx.textAlign = 'center';
+  ctx.fillText('COOP-02', 1075, 592); ctx.textAlign = 'left';
+}
+function drawLot() {
+  if (!G.blackhole) return;
+  ctx.fillStyle = '#151a1e'; ctx.fillRect(40, 536, 280, 100);
+  ctx.strokeStyle = 'rgba(255,140,90,.35)'; ctx.setLineDash([6, 5]);
+  ctx.strokeRect(40, 536, 280, 100); ctx.setLineDash([]);
+  ctx.fillStyle = '#6b5a4a'; ctx.font = '9px Consolas,monospace'; ctx.textAlign = 'center';
+  ctx.fillText('BLACKHOLE / VACANT LOT', 180, 530); ctx.textAlign = 'left';
+  const fill = clamp(siteLot.used / siteLot.cap, 0, 1.4);
+  ctx.fillStyle = 'rgba(6,8,10,' + Math.min(.92, fill * .8) + ')';
+  ctx.fillRect(40, 536, 280, 100);
+}
+function drawWires() {
+  ctx.fillStyle = '#16202c';
+  ctx.fillRect(176, 250, 8, 350); ctx.fillRect(1092, 250, 8, 350);
+  ctx.lineWidth = 2; ctx.strokeStyle = '#0e161e';
+  for (const [y0, sag] of [[292, 26], [356, 30]]) {
+    ctx.beginPath();
+    for (let x = 180; x <= 1096; x += 24) {
+      const y = wireY(x, y0, sag);
+      x === 180 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+}
+function drawGuard() {
+  const g = G.guard; if (!g) return;
+  ctx.save(); ctx.translate(g.x, g.y);
+  // net on a pole
+  ctx.strokeStyle = '#9fb0c0'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, 40); ctx.lineTo(0, -30); ctx.stroke();
+  ctx.strokeStyle = 'rgba(200,225,240,.75)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(0, -46, 26, 0, 7); ctx.stroke();
+  for (let i = -3; i <= 3; i++) {
+    ctx.beginPath(); ctx.moveTo(i * 7, -46 - Math.sqrt(Math.max(0, 676 - i * i * 49)));
+    ctx.lineTo(i * 7, -46 + Math.sqrt(Math.max(0, 676 - i * i * 49))); ctx.stroke();
+  }
+  // guard
+  ctx.fillStyle = '#2f4a63'; ctx.fillRect(-9, 40, 18, 34);
+  ctx.fillStyle = '#e8c9a0'; ctx.beginPath(); ctx.arc(0, 32, 9, 0, 7); ctx.fill();
+  ctx.fillStyle = '#1d3042'; ctx.fillRect(-11, 24, 22, 6);
+  ctx.fillStyle = '#8fd8c4'; ctx.font = '9px Consolas,monospace'; ctx.textAlign = 'center';
+  ctx.fillText('FIREWALL', 0, 90); ctx.textAlign = 'left';
+  ctx.restore();
+}
+function drawWorker() {
+  const w = G.worker; if (!w) return;
+  ctx.save(); ctx.translate(w.x, w.y); ctx.scale(2.2, 2.2);
+  const swing = w.st === 'walk' ? Math.sin(w.bob) * 5 : 0;
+  ctx.fillStyle = '#22303f'; // legs
+  ctx.fillRect(-5 + swing * .3, 0, 4, 16); ctx.fillRect(2 - swing * .3, 0, 4, 16);
+  ctx.fillStyle = '#2c4257'; ctx.fillRect(-7, -18, 15, 20);   // body
+  ctx.fillStyle = '#e8c9a0'; ctx.beginPath(); ctx.arc(0, -24, 6, 0, 7); ctx.fill(); // head
+  ctx.fillStyle = '#1b2733'; ctx.fillRect(-6, -30, 13, 4);
+  ctx.fillStyle = '#39536b'; ctx.fillRect(6, -8, 8, 10);      // bag
+  if (w.st === 'blocked') {
+    ctx.fillStyle = '#ffc36a'; ctx.font = '11px Consolas,monospace'; ctx.textAlign = 'center';
+    ctx.fillText('...', 0, -38);
+    ctx.textAlign = 'left';
+  }
+  ctx.restore();
+}
+/* CCTV tracking marker — drawn in screen space so it stays readable when zoomed out */
+function drawWorkerMarker() {
+  const w = G.worker; if (!w) return;
+  const c = G.cam;
+  const sx = (w.x - c.x) * c.z + W / 2, sy = (w.y - c.y) * c.z + H / 2;
+  ctx.strokeStyle = 'rgba(120,230,200,.6)'; ctx.lineWidth = 1;
+  ctx.strokeRect(sx - 30, sy - 78, 60, 92);
+  ctx.beginPath();
+  ctx.moveTo(sx - 30, sy - 60); ctx.lineTo(sx - 46, sy - 60); ctx.stroke();
+  ctx.fillStyle = '#8fd8c4'; ctx.font = '11px Consolas,monospace'; ctx.textAlign = 'right';
+  ctx.fillText('EMPLOYEE 01', sx - 52, sy - 57);
+  if (w.st === 'blocked' && w.t > 1.2) {
+    ctx.fillStyle = '#ff8f79'; ctx.textAlign = 'center';
+    ctx.fillText('ENTRY BLOCKED', sx, sy + 30);
+  }
+  ctx.textAlign = 'left';
+}
+function drawTruck() {
+  const t = G.truck; if (!t) return;
+  ctx.save(); ctx.translate(t.x, t.y); ctx.scale(1.5, 1.5);
+  ctx.fillStyle = '#2b3947'; ctx.fillRect(-150, -86, 130, 86);   // box
+  ctx.fillStyle = '#3a4c5d'; ctx.fillRect(-20, -60, 56, 60);     // cab
+  ctx.fillStyle = '#8fc7e0'; ctx.fillRect(6, -52, 26, 22);
+  ctx.fillStyle = '#11181f';
+  ctx.beginPath(); ctx.arc(-116, 4, 14, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(8, 4, 14, 0, 7); ctx.fill();
+  ctx.fillStyle = '#7fe3c4'; ctx.font = '11px Consolas,monospace'; ctx.textAlign = 'center';
+  ctx.fillText('EXPRESS', -85, -46);
+  ctx.fillText('AVIAN LOGISTICS', -85, -30);
+  ctx.textAlign = 'left';
+  if (t.st !== 'drive') { // rear door open
+    ctx.fillStyle = '#0a0e12'; ctx.fillRect(-152, -84, 24, 84);
+    ctx.save(); ctx.translate(-150, -86); ctx.rotate(-Math.min(1.2, t.t * 1.2));
+    ctx.fillStyle = '#33424f'; ctx.fillRect(-6, 0, 8, 86); ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawLabel(p) {
+  const s = p.type;
+  ctx.font = '10px Consolas,monospace';
+  const w = s.length * 6.2 + 8;
+  ctx.fillStyle = p.d.good ? 'rgba(8,26,22,.82)' : 'rgba(34,8,10,.82)';
+  ctx.fillRect(p.x - w / 2, p.y - 36, w, 13);
+  ctx.strokeStyle = p.d.good ? (p.d.pri ? '#e8bf55' : 'rgba(110,230,190,.6)') : 'rgba(255,120,110,.65)';
+  ctx.lineWidth = 1; ctx.strokeRect(p.x - w / 2, p.y - 36, w, 13);
+  ctx.fillStyle = p.d.good ? (p.d.pri ? '#f5d78d' : '#9ff0d4') : '#ff9d94';
+  ctx.textAlign = 'center'; ctx.fillText(s, p.x, p.y - 26); ctx.textAlign = 'left';
+  if (p.d.ttl && (p.st === 'hover')) {  // TTL bar
+    const k = clamp(1 - (p.hoverT || 0) / p.d.ttl, 0, 1);
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(p.x - w / 2, p.y - 22, w, 2.5);
+    ctx.fillStyle = k > .35 ? '#5fe0b4' : '#ff6a72';
+    ctx.fillRect(p.x - w / 2, p.y - 22, w * k, 2.5);
+  }
+}
+
+function render() {
+  const c = G.cam;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // sky
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  const dark = G.phase === 'end' && G.endStep >= 7;
+  g.addColorStop(0, dark ? '#0a0f16' : '#101d29');
+  g.addColorStop(.55, dark ? '#111a22' : '#1d3040');
+  g.addColorStop(1, dark ? '#161d24' : '#2b4152');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  let sx = 0, sy = 0;
+  if (G.shake > 0) { sx = rnd(-4, 4) * G.shake; sy = rnd(-4, 4) * G.shake; }
+  ctx.translate(W / 2 + sx, H / 2 + sy); ctx.scale(c.z, c.z); ctx.translate(-c.x, -c.y);
+
+  // far city
+  skyline(-900, 2200, GY - 10, 4711, '#16222d');
+  skyline(-900, 2200, GY - 2, 991, '#1b2933');
+  // ground / road
+  ctx.fillStyle = '#1a2129'; ctx.fillRect(-900, GY, 3200, 120);
+  ctx.fillStyle = '#141a20'; ctx.fillRect(-900, GY + 96, 3200, 460);
+  ctx.fillStyle = '#232b33'; ctx.fillRect(-900, GY + 92, 3200, 6);
+  ctx.fillStyle = 'rgba(200,200,160,.20)';
+  for (let x = -900; x < 2300; x += 120) ctx.fillRect(x, GY + 210, 60, 6);
+  ctx.fillStyle = '#171d24'; ctx.fillRect(-900, GY + 300, 3200, 300);
+
+  drawLot();
+  drawWires();
+  drawBuilding();
+  drawSecondCoop();
+
+  // perched pigeons
+  for (let i = 0; i < G.perched.length; i++) {
+    const q = G.perched[i];
+    ctx.drawImage(SPR[q.c][3][q.flip], q.x - SPCX, q.y - SPCY);
+  }
+  drawTruck();
+  drawWorker();
+  drawGuard();
+
+  // flying pigeons
+  const ps = G.pigeons;
+  for (let i = 0; i < ps.length; i++) {
+    const p = ps[i];
+    const f = (p.fr | 0) % 3;
+    ctx.drawImage(SPR[p.c][f][p.flip], p.x - SPCX, p.y - SPCY);
+  }
+  // labels (limited for legibility & performance)
+  if (G.phase === 'play') {
+    let budget = 46;
+    // priority first
+    for (let i = 0; i < ps.length && budget > 0; i++) {
+      const p = ps[i];
+      if (p.hit || !p.d.pri || p.st === 'leave') continue;
+      drawLabel(p); budget--;
+      ctx.strokeStyle = 'rgba(232,191,85,.5)'; ctx.beginPath();
+      ctx.arc(p.x, p.y, 22 + Math.sin(G.t * 6) * 3, 0, 7); ctx.stroke();
+    }
+    for (let i = ps.length - 1; i >= 0 && budget > 0; i--) {
+      const p = ps[i];
+      if (p.hit || p.d.pri || p.st === 'leave' || p.d.out) continue;
+      const dx = p.x - G.mouse.x, dy = p.y - G.mouse.y;
+      if (ps.length > 70 && dx * dx + dy * dy > 210 * 210) continue;
+      drawLabel(p); budget--;
+    }
+  }
+
+  // fx
+  for (const f of G.fx) {
+    ctx.globalAlpha = clamp(f.l, 0, 1);
+    if (f.txt) {
+      ctx.font = '11px Consolas,monospace'; ctx.textAlign = 'center';
+      ctx.fillStyle = f.col; ctx.fillText(f.txt, f.x, f.y); ctx.textAlign = 'left';
+    } else {
+      ctx.fillStyle = f.col;
+      ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r * .55, f.x * .1, 0, 7); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+  drawWorkerMarker();
+
+  // vignette / scanlines
+  const v = ctx.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .85);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.55)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(0,0,0,.10)';
+  for (let y = 0; y < H; y += 3) ctx.fillRect(0, y, W, 1);
+}
+
+/* =========================================================
+   MAIN LOOP
+   ========================================================= */
+let last = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  if (!last) last = ts;
+  let dt = (ts - last) / 1000; last = ts;
+  if (dt > .1) dt = .1;
+  if (G.running) { update(dt); updateHud(dt); }
+  render();
+}
+requestAnimationFrame(frame);
+
+/* =========================================================
+   BOOT
+   ========================================================= */
+$('startBtn').onclick = () => {
+  A.init();
+  if (A.ac.state === 'suspended') A.ac.resume();
+  $('title').style.display = 'none';
+  G.running = true;
+  startStage(0);
+  log('Session opened — operator on shift', 'n');
+};
+$('againBtn').onclick = () => location.reload();
+</script>
+</body>
+</html>
